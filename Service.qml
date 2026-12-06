@@ -3,8 +3,14 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-ShellRoot {
+// Omarchy shell service plugin: folds the screen picture as the laptop lid closes.
+Item {
     id: root
+    width: 0
+    height: 0
+    visible: false
+
+    property var shell: null
 
     // ---- tuning ----
     readonly property real threshold: 20    // deg the lid must close from rest before the fold engages
@@ -25,8 +31,17 @@ ShellRoot {
     readonly property int  crackMs: 10000   // how long the damage stays
     readonly property string builtin: "eDP-1"
 
+    // Scripted demo without touching the lid:  omarchy-shell quokecola.hinge-fold demo fold|crack|off
     readonly property bool sim: simMode === "1" || simMode === "2"
-    readonly property string simMode: Quickshell.env("HINGE_SIM") || ""
+    property string simMode: ""
+    IpcHandler {
+        target: "quokecola.hinge-fold"
+        function demo(mode: string): void {
+            root.simMode = ""; root.simAngle = 109
+            root.primed = false; root.engaged = false; root.target = 0; root.kbdHist = []
+            root.simMode = mode === "fold" ? "1" : mode === "crack" ? "2" : ""
+        }
+    }
     property string sensorPath: ""
     property real angle: 110       // deg, raw from sensor (or sim)
     property real rest: 110        // deg, where the lid last settled
@@ -121,7 +136,8 @@ ShellRoot {
     onSimAngleChanged: if (sim) feed(simAngle, simAngle + 178, 178)
     Timer { interval: 16; repeat: true; running: root.sim; onTriggered: root.feed(root.simAngle, root.simAngle + 178, 178) }
     SequentialAnimation on simAngle {
-        running: root.simMode === "1"; loops: Animation.Infinite
+        running: root.simMode === "1"; loops: 2
+        onFinished: root.simMode = ""
         PauseAnimation { duration: 1000 }
         NumberAnimation { to: 45; duration: 1800; easing.type: Easing.InOutSine }
         PauseAnimation { duration: 700 }
@@ -131,6 +147,7 @@ ShellRoot {
 
     SequentialAnimation on simAngle {   // HINGE_SIM=2: scripted wiggle
         running: root.simMode === "2"; loops: 8
+        onFinished: root.simMode = ""
         NumberAnimation { to: 101; duration: 220 }
         NumberAnimation { to: 109; duration: 220 }
     }

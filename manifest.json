@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "quokecola.hinge-fold",
+  "name": "Hinge Fold",
+  "version": "1.0.0",
+  "author": "quokecola",
+  "description": "Folds the screen picture into the hinge as the laptop lid closes, driven by the hinge angle sensor",
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

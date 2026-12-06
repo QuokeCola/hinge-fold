@@ -1,6 +1,6 @@
-# hinge-fold
+# omarchy-hinge-fold
 
-The iPhone Duo fold animation for a Linux laptop lid, as a Quickshell overlay driven by the real hinge angle.
+The iPhone Duo fold animation for a Linux laptop lid, as an Omarchy shell plugin driven by the real hinge angle.
 
 Close the lid and the desktop stays pinned to the plane the screen was resting on while the glass tilts over it, frosting and darkening from the top edge toward the hinge. Open it and the picture comes back.
 
@@ -10,19 +10,25 @@ There is also an easter egg: wiggle the lid five times in a row and the screen "
 
 - A laptop whose sensor hub exposes a hinge angle through IIO (`/sys/bus/iio/devices/iio:device*/name` reads `hinge`, kernel module `hid_sensor_custom_intel_hinge`). Developed on a Dell XPS 14.
 - A wlroots-style Wayland compositor with layer-shell and screencopy (developed on Hyprland).
-- [Quickshell](https://quickshell.org) 0.3+.
+- Omarchy 4.6+ (the plugin runs inside the Omarchy shell, which is Quickshell).
 - `qsb` from Qt 6 Shader Tools, only if you edit the shaders.
 
-## Run
+## Install
+
+It is an [Omarchy](https://omarchy.org) shell plugin (a service with no bar widget):
 
 ```sh
-qs -p /path/to/hinge-fold              # follow the lid
-HINGE_SIM=1 qs -p /path/to/hinge-fold  # scripted close and reopen, no lid needed
-HINGE_SIM=2 qs -p /path/to/hinge-fold  # scripted wiggle (easter egg)
-qs -p /path/to/hinge-fold/plot.qml     # live plot of the three sensor angles
+omarchy plugin add https://github.com/QuokeCola/omarchy-hinge-fold.git --enable
 ```
 
-The overlay is click-through and only covers the built-in display (`eDP-1`; change `builtin` in `shell.qml`).
+```sh
+omarchy-shell quokecola.hinge-fold demo fold    # scripted close and reopen, no lid needed
+omarchy-shell quokecola.hinge-fold demo crack   # scripted wiggle (easter egg)
+omarchy-shell quokecola.hinge-fold demo off
+qs -p ~/.config/omarchy/plugins/quokecola.hinge-fold/tools/plot   # live plot of the three sensor angles
+```
+
+The overlay is click-through and only covers the built-in display (`eDP-1`; change `builtin` in `Service.qml`).
 
 ## How it works
 
@@ -35,7 +41,7 @@ The sensor reports three angles: `hinge`, `screen` and `keyboard`. On the XPS 14
 - **Idle cost.** The sensor is polled every 100 ms, and every 16 ms only once the lid is halfway to the threshold or a fold is showing. Nothing is drawn or captured while idle.
 - **Shader.** `fold.frag` casts a ray from the eye through each pixel of the tilted glass onto the resting plane, then blurs and darkens by the gap between the two.
 
-All tuning values are properties at the top of `shell.qml`.
+All tuning values are properties at the top of `Service.qml`.
 
 The same sensor hub also offers "On Table Detection" and a motion detector ("Simple DMD"). Neither works as a gate on the XPS 14: the first never changes value, and the second fires whenever the lid itself moves.
 
