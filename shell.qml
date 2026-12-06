@@ -8,10 +8,12 @@ ShellRoot {
 
     // ---- tuning ----
     readonly property real threshold: 20    // deg the lid must close from rest before the fold engages
-    readonly property real kbdTol: 10       // keyboard half may move this much (deg) within kbdWinMs and still count as stationary
+    readonly property real kbdTol: 5        // keyboard half may move this much (deg) within kbdWinMs and still count as stationary
     readonly property int  kbdWinMs: 500
+    readonly property int  idlePollMs: 100  // sensor poll while nothing is moving
+    readonly property int  activePollMs: 16 // sensor poll once the lid is halfway to the threshold, or the fold is showing
     readonly property real stillDeg: 2      // movement smaller than this counts as "still"
-    readonly property int  stillMs: 1500    // still this long -> current angle becomes the new rest
+    readonly property int  stillMs: 2000    // still this long -> current angle becomes the new rest
     readonly property real eyeDist: 2.6     // eye distance in screen heights (~0.5 m on a 14")
     readonly property real blurK: 0.11
     readonly property real shadeK: 2.2
@@ -35,6 +37,8 @@ ShellRoot {
     property real restScreen: 290  // screen-half angle at rest
     property var kbdHist: []       // [ms, keyboard angle] over the last kbdWinMs
     property bool wasStable: false
+    property real lastScreen: 290
+    property bool active: false
     property int wigDir: 0
     property real wigExt: 110
     property real wigLast: 0
@@ -58,19 +62,20 @@ ShellRoot {
 
     function feed(a, scr, kbd) {
         const now = Date.now()
+        active = armed || (primed && rest - a > threshold / 2)   // poll fast only once the lid is well on its way
         // The angles are gravity-referenced, so shaking or carrying the laptop fakes hinge motion.
         // Only trust readings while the keyboard half has been stationary.
         kbdHist.push([now, kbd])
         while (kbdHist[0][0] < now - kbdWinMs) kbdHist.shift()
         const ks = kbdHist.map(e => e[1])
-        const stable = Math.max(...ks) - Math.min(...ks) <= kbdTol && now - kbdHist[0][0] >= 0.8 * kbdWinMs
-        if (!stable) { wasStable = false; wigCount = 0; wigDir = 0; return }   // hold everything as it is
+        const stable = Math.max(...ks) - Math.min(...ks) <= kbdTol && now - kbdHist[0][0] >= 0.6 * kbdWinMs
+        if (!stable) { wasStable = false; wigCount = 0; wigDir = 0; engaged = false; target = 0; return }   // laptop is being moved: drop the fold
         if (!primed || (!wasStable && !engaged)) {     // first reading, or the laptop was just put down
             if (!primed) console.log("hinge-fold: first reading", a, "deg")
             primed = true; rest = a; restScreen = scr; lastMoveAngle = a; lastMoveTime = now
         }
         wasStable = true
-        angle = a
+        angle = a; lastScreen = scr
         wiggle(a, now)
         if (Math.abs(a - lastMoveAngle) >= stillDeg) { lastMoveAngle = a; lastMoveTime = now }
         if (a > rest || now - lastMoveTime > stillMs) { rest = a; restScreen = scr }
@@ -79,6 +84,19 @@ ShellRoot {
         if (d > threshold && dScr > threshold) engaged = true   // hinge AND screen moved past the threshold
         else if (d <= 0) engaged = false                        // back at rest (reopened, or rest relaxed to here)
         target = engaged ? Math.max(0, d) : 0
+    }
+
+    // Any keyboard, mouse or touchpad input ends the fold: the user is working, not closing the lid.
+    function exitFold() {
+        if (!engaged && target <= 0) return
+        rest = angle; restScreen = lastScreen       // current angle becomes the new rest, so it does not re-engage
+        engaged = false; target = 0
+    }
+    IdleMonitor {
+        enabled: root.engaged
+        timeout: 0.3                 // seconds without input before we start listening for the next one
+        respectInhibitors: false     // a playing video must not hide input from us
+        onIsIdleChanged: if (!isIdle) root.exitFold()
     }
 
     Process {
@@ -90,7 +108,7 @@ ShellRoot {
     FileView { id: fScreen; path: root.sensorPath ? root.sensorPath + "/in_angl1_raw" : ""; blockLoading: true }
     FileView { id: fKbd; path: root.sensorPath ? root.sensorPath + "/in_angl2_raw" : ""; blockLoading: true }
     Timer {
-        interval: 16; repeat: true; running: !root.sim && root.sensorPath !== ""
+        interval: root.active ? root.activePollMs : root.idlePollMs; repeat: true; running: !root.sim && root.sensorPath !== ""
         onTriggered: {
             fHinge.reload(); fScreen.reload(); fKbd.reload()
             const a = parseFloat(fHinge.text()), sc = parseFloat(fScreen.text()), k = parseFloat(fKbd.text())
