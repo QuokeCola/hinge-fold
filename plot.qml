@@ -38,6 +38,7 @@ ShellRoot {
 
     FloatingWindow {
         title: "Hinge angles"
+        onClosed: Qt.quit()      // otherwise the process keeps polling with no window
         implicitWidth: 900; implicitHeight: 480
         color: "#111418"
         Canvas {
