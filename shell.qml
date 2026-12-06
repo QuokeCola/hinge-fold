@@ -156,6 +156,7 @@ ShellRoot {
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "hinge-fold"
             color: "transparent"
+            visible: root.armed || root.cracked   // map only while drawing: a fresh map lands above the dock and other overlay layers
             mask: Region {}          // click-through
 
             Loader {
